@@ -1,0 +1,107 @@
+WITH batch_print AS
+(    SELECT
+        c.mst_id AS batch_id,
+        CASE
+            WHEN COUNT(DISTINCT NVL(a.within_group, 0)) = 1
+                THEN MIN(NVL(a.within_group, 0))
+            ELSE -1
+        END AS within_group,
+        CASE
+            WHEN COUNT(DISTINCT NVL(b.print_type, 0)) = 1
+                THEN MIN(NVL(b.print_type, 0))
+            ELSE -1
+        END AS print_type
+    FROM pro_batch_create_dtls c
+    JOIN subcon_ord_dtls b
+        ON b.id = c.po_id
+    JOIN subcon_ord_mst a
+        ON a.subcon_job = b.job_no_mst
+    WHERE c.status_active = 1
+      AND c.is_deleted = 0
+      AND b.status_active = 1
+      AND b.is_deleted = 0
+      AND a.status_active = 1
+      AND a.is_deleted = 0
+      AND a.company_id = 1
+    GROUP BY c.mst_id
+),
+
+production_summary AS
+(
+    SELECT
+        f.product_date,
+        NVL(bp.within_group, 0) AS within_group_id,
+        NVL(bp.print_type, 0)   AS print_type_id,
+        m.machine_group,
+        SUM(NVL(e.product_qnty, 0)) AS production_qnty,
+        SUM(NVL(e.reject_qnty, 0))  AS reject_qnty
+
+    FROM subcon_production_dtls e
+
+    JOIN subcon_production_mst f
+        ON f.id = e.mst_id
+
+    JOIN lib_machine_name m
+        ON m.id = e.machine_id
+
+    LEFT JOIN batch_print bp
+        ON bp.batch_id = e.batch_id
+
+    WHERE f.product_date >= DATE '2025-01-01'
+      AND f.product_date < TRUNC(SYSDATE) + 1
+      AND f.entry_form = 291
+      AND f.company_id = 1
+
+    GROUP BY
+        f.product_date,
+        NVL(bp.within_group, 0),
+        NVL(bp.print_type, 0),
+        m.machine_group
+)
+
+SELECT
+    ps.product_date,
+    CASE
+        WHEN ps.within_group_id = 1  THEN 'Inhouse'
+        WHEN ps.within_group_id = 2  THEN 'SubCon'
+        ELSE 'Unknown'
+    END AS within_group,
+    CASE ps.print_type_id
+        WHEN -1 THEN 'Mixed'
+        WHEN 0  THEN 'Unmapped'
+        WHEN 1  THEN 'Pigment'
+        WHEN 2  THEN 'Discharge'
+        WHEN 3  THEN 'Glitter'
+        WHEN 4  THEN 'Burnout'
+        WHEN 5  THEN 'Reactive'
+        WHEN 6  THEN 'Disperse'
+        WHEN 7  THEN 'Acid Print'
+        WHEN 8  THEN 'Digital Print'
+        WHEN 9  THEN 'Glow in the Dark'
+        WHEN 10 THEN 'Metallic'
+        WHEN 11 THEN 'Titanium'
+        WHEN 12 THEN 'Afsan'
+        WHEN 13 THEN 'Neon'
+        WHEN 14 THEN 'Pigment Puff'
+        WHEN 15 THEN 'Puff Print'
+        WHEN 16 THEN 'Rubber'
+        WHEN 17 THEN 'Fluorescent'
+        WHEN 18 THEN 'Water Repellent'
+        WHEN 19 THEN 'Sublimation'
+        WHEN 20 THEN 'White Paste'
+        WHEN 21 THEN 'Foil Print'
+        ELSE 'Unknown'
+    END AS print_type,
+
+    ps.machine_group,
+
+    ps.production_qnty,
+    ps.reject_qnty
+
+FROM production_summary ps
+
+ORDER BY
+    ps.product_date,
+    within_group,
+    print_type,
+    ps.machine_group;
