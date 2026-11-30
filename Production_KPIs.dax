@@ -1,0 +1,20 @@
+
+-- Total Production Quantity
+Total Production =
+SUM(Production[production_qnty])
+
+-- Total Reject Quantity
+Total Reject =
+SUM(Production[reject_qnty])
+
+-- Rejection Percentage
+Rejection % =
+DIVIDE(
+    [Total Reject],
+    [Total Production],
+    0
+) * 100
+
+-- Net Production
+Net Production =
+[Total Production] - [Total Reject]
